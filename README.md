@@ -3,7 +3,7 @@
 **Author:** dzand-cmd  
 **Project Type:** Quantitative Research / Algorithmic Trading  
 **Language:** Python  
-**Status:** Complete  
+**Status:** Complete
 
 ---
 
