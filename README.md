@@ -1,6 +1,6 @@
 Lightweight Exchange Simulator
 
-**Author:** dzand-cmd  
+**Author:** Dzandu Selorm(dzand-cmd)  
 **Project Type:** Quantitative Research  
 **Language:** Python  
 **Status:** Complete
