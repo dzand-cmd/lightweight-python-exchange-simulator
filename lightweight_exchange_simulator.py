@@ -1,63 +1,141 @@
-import pandas as pd
+from collections import deque
+import bisect
+import itertools
+
+
+class Order:
+    def __init__(self, side, price, quantity, order_type="limit"):
+        self.id = next(Order.id_counter)
+        self.side = side
+        self.price = price
+        self.quantity = quantity
+        self.order_type = order_type
+
+Order.id_counter = itertools.count()
+
 
 class OrderBook:
     def __init__(self):
-        self.bids = []  # list of (price, quantity)
-        self.asks = []  # list of (price, quantity)
+        self.bids = {}
+        self.asks = {}
+        self.bid_prices = [] 
+        self.ask_prices = [] 
         self.trades = []
 
-    def add_order(self, side, price, quantity):
-        if side == 'buy':
-            self.bids.append((price, quantity))
-            self.bids.sort(key=lambda x: -x[0])  # highest bid first
-        elif side == 'sell':
-            self.asks.append((price, quantity))
-            self.asks.sort(key=lambda x: x[0])  # lowest ask first
-        self.match_orders()
+    # -------------------------
+    # ORDER ENTRY
+    # -------------------------
 
-    def match_orders(self):
-        while self.bids and self.asks and self.bids[0][0] >= self.asks[0][0]:
-            bid_price, bid_qty = self.bids[0]
-            ask_price, ask_qty = self.asks[0]
-            trade_qty = min(bid_qty, ask_qty)
-            trade_price = ask_price
-            self.trades.append({'price': trade_price, 'quantity': trade_qty})
+    def add_order(self, order):
+        if order.side == "buy":
+            self._match_buy(order)
+        else:
+            self._match_sell(order)
 
-            # update order quantities
-            if bid_qty > trade_qty:
-                self.bids[0] = (bid_price, bid_qty - trade_qty)
-                self.asks.pop(0)
-            elif ask_qty > trade_qty:
-                self.asks[0] = (ask_price, ask_qty - trade_qty)
-                self.bids.pop(0)
+    # -------------------------
+    # BUY SIDE MATCHING
+    # -------------------------
+
+    def _match_buy(self, order):
+        while order.quantity > 0 and self.ask_prices:
+            best_ask = self.ask_prices[0]
+            if order.price < best_ask:
+                break
+            queue = self.asks[best_ask]
+            while queue and order.quantity > 0:
+                ask_order = queue[0]
+                trade_qty = min(order.quantity, ask_order.quantity)
+                self.trades.append({
+                    "price": best_ask,
+                    "quantity": trade_qty
+                })
+                order.quantity -= trade_qty
+                ask_order.quantity -= trade_qty
+                if ask_order.quantity == 0:
+                    queue.popleft()
+            if not queue:
+                del self.asks[best_ask]
+                self.ask_prices.pop(0)
+
+        if order.quantity > 0:
+            self._add_limit(order, self.bids, self.bid_prices, reverse=True)
+
+    # -------------------------
+    # SELL SIDE MATCHING
+    # -------------------------
+
+    def _match_sell(self, order):
+        while order.quantity > 0 and self.bid_prices:
+            best_bid = self.bid_prices[0]
+            if order.price > best_bid:
+                break
+            queue = self.bids[best_bid]
+            while queue and order.quantity > 0:
+                bid_order = queue[0]
+                trade_qty = min(order.quantity, bid_order.quantity)
+                self.trades.append({
+                    "price": best_bid,
+                    "quantity": trade_qty
+                })
+                order.quantity -= trade_qty
+                bid_order.quantity -= trade_qty
+                if bid_order.quantity == 0:
+                    queue.popleft()
+            if not queue:
+                del self.bids[best_bid]
+                self.bid_prices.pop(0)
+        if order.quantity > 0:
+            self._add_limit(order, self.asks, self.ask_prices, reverse=False)
+
+    # -------------------------
+    # ORDER STORAGE
+    # -------------------------
+
+    def _add_limit(self, order, book, prices, reverse=False):
+        if order.price not in book:
+            book[order.price] = deque()
+            if reverse:
+                bisect.insort_left(prices, -order.price)
             else:
-                self.bids.pop(0)
-                self.asks.pop(0)
+                bisect.insort_left(prices, order.price)
+
+        book[order.price].append(order)
+
+        if reverse:
+            prices.sort()
+            prices[:] = [-p for p in prices]
+
+    # -------------------------
+    # UTILITY
+    # -------------------------
 
     def last_price(self):
-        if self.trades:
-            return self.trades[-1]['price']
-        return None
+        return self.trades[-1]["price"] if self.trades else None
+
+    def mid_price(self):
+        if not self.bid_prices or not self.ask_prices:
+            return None
+        return (self.bid_prices[0] + self.ask_prices[0]) / 2
+
 
 # -----------------------------
-# Sample strategy using the exchange
+# SIMULATION
 # -----------------------------
+
 def run_simulation():
     ob = OrderBook()
-    
-    # Add some limit orders
-    ob.add_order('buy', 100, 10)
-    ob.add_order('sell', 102, 5)
-    ob.add_order('sell', 99, 8)  # triggers a trade
-    
-    # Print trades
-    print("Trades executed:")
-    for trade in ob.trades:
-        print(trade)
-    
-    print("Last traded price:", ob.last_price())
-    print("Remaining bids:", ob.bids)
-    print("Remaining asks:", ob.asks)
+    ob.add_order(Order("buy", 100, 10))
+    ob.add_order(Order("sell", 102, 5))
+    ob.add_order(Order("sell", 99, 8))   
+    ob.add_order(Order("buy", 101, 4))
+
+    print("Trades:")
+    for t in ob.trades:
+        print(t)
+
+    print("\nLast price:", ob.last_price())
+    print("Mid price:", ob.mid_price())
+
 
 if __name__ == "__main__":
     run_simulation()
